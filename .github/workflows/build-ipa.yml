@@ -5,8 +5,29 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
+      - name: Select latest Xcode
+        run: |
+          LATEST_XCODE=$(python3 - << 'EOF'
+          import glob, plistlib, os
+          apps = []
+          for p in set(os.path.realpath(x) for x in glob.glob('/Applications/Xcode*.app')):
+              plist = os.path.join(p, 'Contents/Info.plist')
+              if os.path.exists(plist):
+                  with open(plist, 'rb') as f:
+                      ver = plistlib.load(f).get('CFBundleShortVersionString', '0')
+                  apps.append((tuple(int(x) for x in ver.split('.') if x.isdigit()), p))
+          apps.sort()
+          print(apps[-1][1])
+          EOF
+          )
+          test -n "$LATEST_XCODE"
+          echo "Selecting: $LATEST_XCODE"
+          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep iphoneos
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -35,6 +56,7 @@ jobs:
             -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
